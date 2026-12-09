@@ -73,6 +73,7 @@ Graphics used are either explicitly available for free, are the property of RISC
 
 // Generic fields
 :mode: pass:q[``mode``]
+:base: pass:q[``base``]
 :SHAMT: pass:q[``SHAMT``]
 :EHV: pass:q[``EHV``]
 :IID: pass:q[``IID``]
@@ -931,6 +932,10 @@ the Exception Code field reports the two's complement representation of the nega
 --
 
 NOTE: The representation of exception code on interrupts is aligned with the {SIID} field in {mtopsi}.
+
+NOTE: When {miconfig}.{mnipen} is one and {mtvec}.{mode} is one (Vectored),
+external interrupts set pc to {mtvec}.{base} + 4x {mcause},
+which is equal to {mtvec}.{base} - 4x minor interrupt identity.
 
 ==== Changed and new CSRs at Supervisor Level
 
