@@ -396,6 +396,17 @@ For an inactive source, the corresponding bits in {eipk} and {eipk} are read-onl
 In addition, the AIA defined rules "Precise effects on interrupt-pending bits" apply.
 ====
 
+[#norm:aclic_mvien_seip_acc]#The value of bit 9 of `mvien` does not affect accesses to the CSRs of Smidctrl/Ssidctrl.
+In particular, the AIA rule that S-mode accesses to {stopei}, or to {sireg} when {siselect} has a value in the range 0x70-0xFF,
+raise an illegal instruction exception when bit 9 of `mvien` is one applies only to an IMSIC, and does not apply to an ACLIC.#
+
+[NOTE]
+====
+Unlike the supervisor-level interrupt file of an IMSIC, the supervisor-level interface of an ACLIC also includes the hart-local APLIC domain configuration, and the CSRs of Ssnip if implemented.
+M-mode software that filters supervisor-level external interrupts and needs to intercept S-mode accesses to this interface
+can do so by clearing bits 53 (ACLIC) and 58 (IMSIC) of {mstateen0}.
+====
+
 [NOTE]
 ====
 Providing access to APLIC pending and enable bits at the hart-level has several advantages over using an IMSIC with interrupt delivery from an APLIC
@@ -1044,6 +1055,15 @@ Else, if a major interrupt `i` is the highest-priority pending-and-enabled inter
 {SIID} is the two's complement representation of the negated major interrupt identity of `i`.
 Else, if no interrupt is pending-and-enabled, {SIID} is 0.
 
+[[norm:stopsi_seip_unspecified]]
+If {siconfig}.{snipen} is zero and a supervisor-level external interrupt is pending without a pending-and-enabled interrupt in the connected APLIC domain,
+the value read from {stopsi} is UNSPECIFIED.
+
+NOTE: This applies when the supervisor-level external interrupt is pending only due to the software-writable SEIP bit of `mip`,
+or due to bit 9 of `mvip` while bit 9 of `mvien` is one.
+Such an interrupt has no minor interrupt identity that could be reported in {SIID}.
+When {siconfig}.{snipen} is one, this case cannot occur (see <<enabling-the-extension>>).
+
 NOTE: The intention of providing a signed version of interrupt identity is to index into a table with
 decreasing memory address per major identity and increasing addresses for minor identities.
 A signed table index can be extracted through an arithmetic right shift.
@@ -1205,6 +1225,22 @@ When {xiconfig}.{xnipen} is zero, the following applies at the corresponding pri
 - The exception code in {xcause} is not modified and reported as established in machine and supervisor mode specifications.
 - The enablement of an interrupt source is not gated by {xithreshold}.
 --
+
+[[norm:snipen_seip_acc]]
+While {miconfig}.{snipen} is one, bit 9 of `mvien` and the software-writable SEIP bit of `mip` (bit 9 of `mvip`) are read-only zero.
+When {miconfig}.{snipen} is changed from one to zero, bit 9 of `mvien` and the software-writable SEIP bit are zero.
+
+[NOTE]
+====
+With Ssnip enabled, the exception code in {scause} and the {SIID} field in {stopsi} report the minor interrupt identity for supervisor-level external interrupts.
+A supervisor-level external interrupt injected by M-mode software, either through the software-writable SEIP bit or as a virtual interrupt through `mvip` with bit 9 of `mvien` set,
+has no minor interrupt identity,
+and can neither be reported in this format nor be claimed by S-mode.
+Therefore, the AIA interrupt filtering and injection of supervisor-level external interrupts is not supported while Ssnip is enabled.
+Emulating the supervisor-level interrupt state in M-mode software would also defeat the goal of low-latency interrupt handling.
+
+When {miconfig}.{snipen} is zero, the behavior of `mvien`, `mvip`, and `mip` is unchanged from the AIA.
+====
 
 ==== State Enable
 
