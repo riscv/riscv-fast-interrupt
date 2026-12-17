@@ -396,6 +396,17 @@ For an inactive source, the corresponding bits in {eipk} and {eipk} are read-onl
 In addition, the AIA defined rules "Precise effects on interrupt-pending bits" apply.
 ====
 
+[#norm:aclic_mvien_seip_acc]#The value of bit 9 of `mvien` does not affect accesses to the CSRs of Smidctrl/Ssidctrl.
+In particular, the AIA rule that S-mode accesses to {stopei}, or to {sireg} when {siselect} has a value in the range 0x70-0xFF,
+raise an illegal instruction exception when bit 9 of `mvien` is one applies only to an IMSIC, and does not apply to an ACLIC.#
+
+[NOTE]
+====
+Unlike the supervisor-level interrupt file of an IMSIC, the supervisor-level interface of an ACLIC also includes the hart-local APLIC domain configuration, and the CSRs of Ssnip if implemented.
+M-mode software that filters supervisor-level external interrupts and needs to intercept S-mode accesses to this interface
+can do so by clearing bits 53 (ACLIC) and 58 (IMSIC) of {mstateen0}.
+====
+
 [NOTE]
 ====
 Providing access to APLIC pending and enable bits at the hart-level has several advantages over using an IMSIC with interrupt delivery from an APLIC
@@ -1044,6 +1055,24 @@ Else, if a major interrupt `i` is the highest-priority pending-and-enabled inter
 {SIID} is the two's complement representation of the negated major interrupt identity of `i`.
 Else, if no interrupt is pending-and-enabled, {SIID} is 0.
 
+[[norm:stopsi_seip_op]]
+If the supervisor external interrupt (major interrupt 9) is the highest-priority pending-and-enabled interrupt,
+but no interrupt of the connected APLIC domain is pending-and-enabled at supervisor level,
+the interrupt is reported as major interrupt 9 with a {SIID} of -9 and an {IPRIO} of 255.
+
+[NOTE]
+====
+This case occurs when M-mode software injects a supervisor external interrupt (SEI),
+either through the software-writable SEIP bit of `mip` or through bit 9 of `mvip` while bit 9 of `mvien` is one.
+Such an injected SEI has no minor interrupt identity.
+AIA assigns it a priority number of 256, resulting in an {IPRIO} of 255.
+
+Claiming an injected SEI, whether on a trap or by a write to {stopsi}, does not clear the software-writable SEIP bit or bit 9 of `mvip`,
+as these bits are only writable by M-mode.
+A handler of an injected SEI is expected to request M-mode to clear it, e.g., through an SBI call.
+While {siconfig}.{snipen} is one, the trap raises {sithreshold}.{iprio_lowercase} to 255, which masks the injected SEI during its handler.
+====
+
 NOTE: The intention of providing a signed version of interrupt identity is to index into a table with
 decreasing memory address per major identity and increasing addresses for minor identities.
 A signed table index can be extracted through an arithmetic right shift.
@@ -1108,6 +1137,7 @@ the Exception Code field reports the two's complement representation of the nega
 --
 
 NOTE: The representation of exception code on interrupts is aligned with the {SIID} field in {stopsi}.
+In particular, a supervisor external interrupt injected by M-mode software without a pending-and-enabled interrupt of the connected APLIC domain is reported as major interrupt 9.
 
 [#op-threshold]
 ==== Operation
@@ -1205,6 +1235,20 @@ When {xiconfig}.{xnipen} is zero, the following applies at the corresponding pri
 - The exception code in {xcause} is not modified and reported as established in machine and supervisor mode specifications.
 - The enablement of an interrupt source is not gated by {xithreshold}.
 --
+
+
+[NOTE]
+====
+Injecting supervisor-level external interrupts is primarily intended for design validation and test, and for patching in the field.
+For such uses, reporting the injected interrupt with a fixed, architecturally defined identity is sufficient.
+
+Filtering of supervisor-level external interrupts by M-mode software, as enabled through bit 9 of `mvien`,
+is not a goal of this specification.
+An injected SEI does not carry the identity or priority of a filtered interrupt,
+and the supervisor-level interface of the hart-local APLIC domain is not virtualized (see <<smidctrl>>).
+Moreover, emulating the supervisor-level interrupt state in M-mode software would defeat the goal of low-latency interrupt handling.
+Support for interrupt filtering may be added by a future extension.
+====
 
 ==== State Enable
 
@@ -1606,6 +1650,9 @@ where:
     handler_addr = xtvec[XLEN-1:2]<<2
 ----
 --
+
+NOTE: A supervisor external interrupt injected by M-mode software without a pending-and-enabled interrupt of the connected APLIC domain
+has no minor interrupt identity and selects the entry of major interrupt 9, i.e., `vtoffset` = -9.
 
 [[norm:xijt_vector_read_op]]
 In interrupt jump table mode, when interrupts are taken, the interrupt behavior is modified as follows:
